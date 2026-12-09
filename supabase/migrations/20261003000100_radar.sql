@@ -40,20 +40,25 @@ alter table public.user_companies enable row level security;
 alter table public.company_updates enable row level security;
 
 -- Policies for companies (everyone can read)
+drop policy if exists "Anyone can read companies" on public.companies;
 create policy "Anyone can read companies" on public.companies
     for select using (true);
 
 -- Policies for user_companies
+drop policy if exists "Users can read their own followed companies" on public.user_companies;
 create policy "Users can read their own followed companies" on public.user_companies
     for select using (auth.uid() = user_id);
 
+drop policy if exists "Users can insert their own followed companies" on public.user_companies;
 create policy "Users can insert their own followed companies" on public.user_companies
     for insert with check (auth.uid() = user_id);
 
+drop policy if exists "Users can delete their own followed companies" on public.user_companies;
 create policy "Users can delete their own followed companies" on public.user_companies
     for delete using (auth.uid() = user_id);
 
 -- Policies for company_updates
+drop policy if exists "Anyone can read company updates" on public.company_updates;
 create policy "Anyone can read company updates" on public.company_updates
     for select using (true);
 
@@ -78,6 +83,7 @@ CREATE TABLE IF NOT EXISTS public.package_releases (
 -- RLS
 alter table public.package_releases enable row level security;
 
+drop policy if exists "Anyone can read package releases" on public.package_releases;
 create policy "Anyone can read package releases" on public.package_releases
     for select using (true);
 

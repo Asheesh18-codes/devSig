@@ -52,10 +52,39 @@ describe("migrations", () => {
     assert.ok(migrationFiles().length >= 2);
   });
 
-  test("are idempotent: applying them all a second time changes nothing and does not fail", async () => {
-    await applyMigrations();
-    const [{ count }] = await rows("select count(*)::int as count from pg_tables where schemaname = 'public'");
-    assert.ok(count >= 15, `expected the full schema, found ${count} tables`);
+  test("can be replayed without losing Learn progress, company seeds, or access policies", async () => {
+    await db.exec("begin");
+    try {
+      const reader = await createUser();
+      const [topic] = await rows<{ id: number }>(
+        "insert into public.learn_topics (domain, title) values ('Backend', 'Queues') returning id"
+      );
+      const [item] = await rows<{ id: number }>(
+        "insert into public.learn_items (topic_id, question, answer_md) values ($1, 'How do leases expire?', 'Compare timestamps.') returning id",
+        [topic.id]
+      );
+      await db.query(
+        "insert into public.learn_progress (user_id, item_id, self_rating) values ($1, $2, 4)",
+        [reader, item.id]
+      );
+      const readCompanies = () => as(null, () => rows("select id, slug from public.companies order by slug"));
+      const companies = await readCompanies();
+      assert.ok(companies.length > 0);
+
+      await applyMigrations();
+
+      const [{ count }] = await rows("select count(*)::int as count from pg_tables where schemaname = 'public'");
+      assert.ok(count >= 15, `expected the full schema, found ${count} tables`);
+      const readProgress = () => rows(
+        "select self_rating from public.learn_progress where user_id = $1 and item_id = $2",
+        [reader, item.id]
+      );
+      assert.deepEqual(await as(reader, readProgress), [{ self_rating: 4 }]);
+      assert.deepEqual(await as(null, readProgress), []);
+      assert.deepEqual(await readCompanies(), companies);
+    } finally {
+      await db.exec("rollback");
+    }
   });
 
   test("every table in public has row level security switched on", async () => {
