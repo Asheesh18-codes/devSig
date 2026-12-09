@@ -8,12 +8,13 @@ import {
   fitSubject,
   lintProse,
   lintSubject,
+  stripEmoji,
   SUBJECT_MAX_LENGTH,
   type StyleIssue,
 } from "@/lib/ai/style";
 import { titleTokens } from "@/lib/sources/simhash";
 import { tagName } from "@/lib/topics/catalog";
-import { countItems, leadStory, type Section } from "@/lib/delivery/issue";
+import { countItems, guardSection, leadStory, type Section } from "@/lib/delivery/issue";
 import { guardCopy } from "@/lib/guard/news";
 
 /**
@@ -42,7 +43,7 @@ export interface EditorInput {
   interests: string[];
   /** The reader's last few intros, so the opening does not repeat itself. */
   previousIntros: string[];
-  /** Issue date, for the fallback copy. */
+  /** Issue date, for the editor's brief and empty-issue fallback. */
   date: Date;
 }
 
@@ -63,6 +64,7 @@ const DraftSchema = z.object({
   intro: z.string(),
 });
 type Draft = z.infer<typeof DraftSchema>;
+type EditorIssue = StyleIssue | { rule: "ungrounded-subject" | "unsupported-number"; detail: string };
 
 const EditorState = Annotation.Root({
   input: Annotation<EditorInput>(),
@@ -80,7 +82,8 @@ const SYSTEM_BASE = [
   "You are the editor of devSig, a developer newsletter. You are given the contents of one",
   "issue, already chosen and summarised. Write three things.",
   "",
-  `subject: ${SUBJECT_MAX_LENGTH} characters at most. Keep it strictly to this format based on the primary content: "Your Dev Digest for {DATE}", "Your Dev Pulse for {DATE}", "Your Company Radar for {DATE}", "Your Learn Issue for {DATE}", or "Your EOL Update for {DATE}".`,
+  `subject: ${SUBJECT_MAX_LENGTH} characters at most. Write a specific headline about a lead item.`,
+  "Name the concrete change, release, question or finding. Avoid newsletter labels and date-based subjects.",
   "",
   `preheader: ${PREHEADER_MAX} characters at most. It appears next to the subject in the inbox.`,
   "Add a brief summary of the most important item in the issue.",
@@ -143,6 +146,9 @@ function briefFor(input: EditorInput): string {
 // Review (deterministic)
 // ---------------------------------------------------------------------------
 
+const GENERIC_SUBJECT =
+  /^(?:your\s+|today's\s+|this (?:week|month)'s\s+|(?:daily|weekly|monthly)\s+).*\b(?:digest|pulse|radar|issue|newsletter|roundup|briefing|update|repo guard)(?:\s+for\s+.+)?$/i;
+
 /** Every meaningful word in the issue, for the grounding check. */
 function vocabulary(sections: Section[]): Set<string> {
   const words = new Set<string>();
@@ -166,7 +172,8 @@ function vocabulary(sections: Section[]): Set<string> {
  * marked as spam.
  */
 export function isGrounded(subject: string, sections: Section[]): boolean {
-  const tokens = titleTokens(subject);
+  if (GENERIC_SUBJECT.test(subject)) return false;
+  const tokens = [...new Set(titleTokens(subject))].filter((token) => !/^\d+(?:\.\d+)*$/.test(token));
   if (tokens.length === 0) return false;
   const vocab = vocabulary(sections);
   const hits = tokens.filter((t) => vocab.has(t)).length;
@@ -221,20 +228,26 @@ export function inventedNumbers(text: string, sections: Section[]): string[] {
   return numbersIn(text).filter((n) => !source.has(n));
 }
 
-export function reviewDraft(draft: Draft, sections: Section[]): { clean: Draft; issues: StyleIssue[]; notes: string } {
+export function reviewDraft(draft: Draft, sections: Section[]): { clean: Draft; issues: EditorIssue[]; notes: string } {
   const clean: Draft = {
     subject: cleanProse(draft.subject).replace(/[.]+$/, ""),
     preheader: cleanProse(draft.preheader),
     intro: cleanProse(draft.intro),
   };
 
-  const issues: StyleIssue[] = [
+  const styleIssues = [
     ...lintSubject(clean.subject),
     ...lintProse(clean.preheader),
     ...lintProse(clean.intro),
   ];
+  const issues: EditorIssue[] = [...styleIssues];
   const notes: string[] = [];
-  if (issues.length > 0) notes.push(describeIssues(issues));
+  if (styleIssues.length > 0) notes.push(describeIssues(styleIssues));
+
+  if (!isGrounded(clean.subject, sections)) {
+    issues.push({ rule: "ungrounded-subject", detail: clean.subject });
+    notes.push("Write a specific subject about a real item in the issue. Avoid generic digest labels.");
+  }
 
   if (clean.preheader.length > PREHEADER_MAX) {
     issues.push({ rule: "too-long", detail: "preheader" });
@@ -245,11 +258,12 @@ export function reviewDraft(draft: Draft, sections: Section[]): { clean: Draft; 
     notes.push(`The intro is too long, the limit is ${INTRO_MAX_WORDS} words.`);
   }
 
-  const invented = inventedNumbers(`${clean.preheader} ${clean.intro}`, sections);
+  const invented = inventedNumbers(`${clean.subject} ${clean.preheader} ${clean.intro}`, sections);
   if (invented.length > 0) {
-    issues.push({ rule: "empty", detail: "invented number" });
+    const detail = [...new Set(invented)].join(", ");
+    issues.push({ rule: "unsupported-number", detail });
     notes.push(
-      `These numbers are not in the source material: ${[...new Set(invented)].join(", ")}. ` +
+      `These numbers are not in the source material: ${detail}. ` +
         "Use only versions, dates and figures that appear in the items."
     );
   }
@@ -266,66 +280,72 @@ function joinList(items: string[]): string {
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
+/** Use the lead item when there is no editorial draft. */
+function sectionCopy(sections: Section[]): { subject: string; detail: string } | null {
+  const story = leadStory(sections);
+  if (story) return { subject: story.title, detail: story.summary };
+
+  for (const section of sections) {
+    if (section.type === "repos") {
+      const [repo] = section.repos;
+      if (!repo) continue;
+      const subject = `${repo.fullName} on GitHub`;
+      return { subject, detail: repo.description || `${repo.fullName} has ${repo.stars} stars.` };
+    }
+    if (section.type === "eol") {
+      const [entry] = section.entries;
+      if (!entry) continue;
+      const release = `${entry.product} ${entry.cycle}`;
+      const days = Math.abs(entry.daysLeft);
+      const interval = `${days} ${days === 1 ? "day" : "days"}`;
+      const subject = entry.daysLeft < 0
+        ? `${release} reached end of life ${interval} ago`
+        : `${release} reaches end of life ${days === 0 ? "today" : `in ${interval}`}`;
+      const detail = entry.latest ? `${subject}. The latest cycle is ${entry.latest}.` : `${subject}.`;
+      return { subject, detail };
+    }
+    if (section.type === "learn") {
+      return { subject: section.question, detail: section.title };
+    }
+    if (section.type === "company_radar") {
+      const company = section.companies.find(({ updates }) => updates.length > 0);
+      if (!company) continue;
+      const [update] = company.updates;
+      return { subject: update.title, detail: update.summary || `An update from ${company.name}.` };
+    }
+    if (section.type === "release_radar") {
+      const [release] = section.releases;
+      if (!release) continue;
+      const version = `${release.package} ${release.version}`;
+      const detail = release.breaking ? `${version} includes breaking changes.` : `Read the release notes for ${version}.`;
+      return { subject: `${version} released`, detail };
+    }
+  }
+  return null;
+}
+
 /**
  * Copy written by a template. Used when no model is configured, when every
  * provider is out of budget, and when the model's drafts fail review twice. It
  * is plain, but it is specific, because it is built from the lead item.
  */
 export function templateCopy(input: EditorInput): EditorOutput {
-  const lead = leadStory(input.sections);
+  const guard = guardSection(input.sections);
+  const item = sectionCopy(input.sections);
   const total = countItems(input.sections);
-  const topics = input.interests.slice(0, 3);
-
-  let subject: string;
-  let preheader: string;
-  let intro: string;
-
-  const dateStr = input.date.toLocaleDateString();
-  const first = input.sections[0];
-  if (first) {
-    if (first.module === "digest") {
-      subject = `Your Dev Digest for ${dateStr}`;
-      preheader = lead ? lead.summary : "Top stories tailored to your tech stack.";
-      intro = total > 1 ? `${total} things worth your time across ${joinList(topics)}. Start with the first one.` : (lead?.summary ?? "");
-    } else if (first.module === "dev_pulse") {
-      subject = `Your Dev Pulse for ${dateStr}`;
-      preheader = lead ? lead.summary : "Latest news and updates.";
-      intro = total > 1 ? `${total} things worth your time. Start with the first one.` : (lead?.summary ?? "");
-    } else if (first.module === "company_radar") {
-      subject = `Your Company Radar for ${dateStr}`;
-      preheader = "Latest updates from companies you follow.";
-      intro = "Here are the latest updates from the companies you follow.";
-    } else if (first.module === "learn") {
-      subject = `Your Learn Issue for ${dateStr}`;
-      preheader = "Your daily learning question is ready.";
-      intro = "Take a moment to challenge yourself with today's system design question.";
-    } else if (first.module === "eol_watch") {
-      subject = `Your EOL Update for ${dateStr}`;
-      preheader = "Lifecycle dates for the versions in your stack.";
-      intro = "Support windows are closing on versions in your stack. The dates are below.";
-    } else if (first.module === "release_radar") {
-      subject = `Your Release Radar for ${dateStr}`;
-      preheader = "New releases for packages you care about.";
-      intro = "Here are the latest package releases.";
-    } else if (first.module === "repo_guard") {
-      subject = `Your Repo Guard for ${dateStr}`;
-      preheader = "Security and maintenance alerts for your repositories.";
-      intro = "Review these actionable alerts for your repositories.";
-    } else {
-      subject = `Your devSig Issue for ${dateStr}`;
-      preheader = "";
-      intro = "";
-    }
-  } else {
-    subject = `Your devSig Issue for ${dateStr}`;
-    preheader = "";
-    intro = "";
-  }
+  const topics = joinList(input.interests.slice(0, 3));
+  const topicCopy = topics ? ` across ${topics}` : "";
+  const detail = item?.detail ?? "";
+  const copy = guard?.entries.length ? guardCopy(guard, false) : {
+    subject: item?.subject ?? `Your devSig Issue for ${input.date.toLocaleDateString()}`,
+    preheader: detail,
+    intro: total > 1 ? `${total} things worth your time${topicCopy}. Start with the first one.` : detail,
+  };
 
   return {
-    subject,
-    preheader: cleanProse(preheader).slice(0, PREHEADER_MAX),
-    intro: cleanProse(intro),
+    subject: fitSubject(stripEmoji(copy.subject)).replace(/\.+$/, ""),
+    preheader: cleanProse(copy.preheader).slice(0, PREHEADER_MAX),
+    intro: cleanProse(copy.intro),
     aiEdited: false,
   };
 }
@@ -338,14 +358,14 @@ async function write(state: State): Promise<Partial<State>> {
   const retry = state.attempts > 0;
   const result = await completeJSON({
     task: "editor",
-    system: SYSTEM_BASE.replace("{DATE}", state.input.date.toLocaleDateString()),
+    system: SYSTEM_BASE,
     prompt: retry
       ? `${briefFor(state.input)}\n\nYOUR LAST DRAFT WAS REJECTED. Fix this and write all three again:\n${state.notes}`
       : briefFor(state.input),
     schema: DraftSchema,
     temperature: retry ? 0.5 : 0.7,
     maxTokens: 500,
-    version: "editor-v1",
+    version: "editor-v2",
     // A rewrite must be a fresh call, or the cache would hand back the draft
     // that was just rejected.
     cache: !retry,

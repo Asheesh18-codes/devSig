@@ -173,40 +173,23 @@ export async function composeIssue(
   if (guard && reading.length === 0) {
     copy = { ...guardCopy(guard, false), aiEdited: false };
   } else {
-    const firstReading = reading[0];
-    if (firstReading && (firstReading.module === "digest" || firstReading.module === "dev_pulse")) {
-      const edited = await editIssue({
-        sections: reading,
-        interests: interestNames(profile.domains, profile.stack),
-        previousIntros: await previousIntros(profile.user_id),
-        date: now,
-      });
-      if (guard) {
-        const fixed = guardCopy(guard, false);
-        const step = fixed.preheader.split(" Plus ")[0];
-        copy = {
-          subject: fixed.subject,
-          preheader: `${step} Also: ${edited.subject}`.slice(0, PREHEADER_MAX),
-          intro: edited.intro,
-          aiEdited: edited.aiEdited,
-        };
-      } else {
-        copy = edited;
-      }
-    } else {
-      copy = templateCopy({
-        sections: reading,
-        interests: interestNames(profile.domains, profile.stack),
-        previousIntros: await previousIntros(profile.user_id),
-        date: now,
-      });
-      // guard will override the subject/preheader but intro remains what templateCopy produced
-      if (guard) {
-        const fixed = guardCopy(guard, false);
-        const step = fixed.preheader.split(" Plus ")[0];
-        copy.subject = fixed.subject;
-        copy.preheader = `${step} Also: ${copy.subject}`.slice(0, PREHEADER_MAX);
-      }
+    const useEditor = reading.some(({ module }) => module === "digest" || module === "dev_pulse");
+    const input = {
+      sections: reading,
+      interests: interestNames(profile.domains, profile.stack),
+      previousIntros: useEditor ? await previousIntros(profile.user_id) : [],
+      date: now,
+    };
+    copy = useEditor ? await editIssue(input) : templateCopy(input);
+
+    if (guard) {
+      const fixed = guardCopy(guard, false);
+      const step = fixed.preheader.split(" Plus ")[0];
+      copy = {
+        ...copy,
+        subject: fixed.subject,
+        preheader: `${step} Also: ${copy.subject}`.slice(0, PREHEADER_MAX),
+      };
     }
   }
 

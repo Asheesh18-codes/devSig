@@ -2,7 +2,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 
 import { inventedNumbers, isGrounded, reviewDraft, templateCopy } from "@/lib/delivery/editor";
-import { lintProse, lintSubject, stripEmoji, cleanProse } from "@/lib/ai/style";
+import { lintProse, lintSubject, stripEmoji, cleanProse, SUBJECT_MAX_LENGTH } from "@/lib/ai/style";
 import { leadFirst } from "@/lib/modules/digest";
 import { isMostlyLatin, weekOf, formatStars } from "@/lib/modules/pulse";
 import { milestoneFor, daysUntil } from "@/lib/modules/eol";
@@ -101,12 +101,22 @@ describe("reviewDraft", () => {
 
   test("an invented version is rejected with a usable note", () => {
     const { issues, notes } = reviewDraft({ ...good, subject: "Postgres 18.4 ships asynchronous I/O" }, SECTIONS);
-    assert.ok(issues.length > 0);
+    assert.ok(issues.some((issue) => issue.rule === "unsupported-number"));
     assert.match(notes, /18\.4/);
   });
 
   test("a generic subject is rejected", () => {
-    assert.ok(reviewDraft({ ...good, subject: "Your weekly Postgres 18 digest" }, SECTIONS).issues.length > 0);
+    const { issues, notes } = reviewDraft({ ...good, subject: "Your weekly Postgres 18 digest" }, SECTIONS);
+    assert.ok(issues.some((issue) => issue.rule === "ungrounded-subject"));
+    assert.match(notes, /specific subject/);
+
+    const genericRelease = "Your Postgres asynchronous I/O update";
+    assert.ok(reviewDraft({ ...good, subject: genericRelease }, SECTIONS).issues.some((issue) => issue.rule === "ungrounded-subject"));
+  });
+
+  test("an unrelated subject is rejected even with a real version number", () => {
+    const { issues } = reviewDraft({ ...good, subject: "Kubernetes 18 drops Docker support" }, SECTIONS);
+    assert.ok(issues.some((issue) => issue.rule === "ungrounded-subject"));
   });
 
   test("an overlong preheader is rejected", () => {
@@ -129,11 +139,38 @@ describe("templateCopy", () => {
     assert.deepEqual(lintSubject(copy.subject), []);
     assert.deepEqual(lintProse(copy.intro), []);
     assert.ok(copy.preheader.length <= 110);
+    assert.deepEqual(reviewDraft(copy, SECTIONS).issues, []);
   });
 
   test("an issue with only an EOL section still gets a real subject", () => {
     const copy = templateCopy({ ...input, sections: [SECTIONS[2]] });
     assert.match(copy.subject, /Next\.js 15 reaches end of life in 20 days/);
+  });
+
+  test("a digest still leads with its story when EOL comes first in the issue", () => {
+    const copy = templateCopy({ ...input, sections: [SECTIONS[2], SECTIONS[0]] });
+    assert.equal(copy.subject, "Postgres 18 ships asynchronous I/O");
+  });
+
+  test("a long source headline is shortened and cleaned for the inbox", () => {
+    const sections: Section[] = [{
+      type: "stories", module: "digest", title: "Top story", label: "top story",
+      items: [story({ title: "Postgres 18 ⚡ — asynchronous I/O ships with faster sequential scans, storage reads, and index maintenance!" })],
+    }];
+    const copy = templateCopy({ ...input, sections });
+    assert.match(copy.subject, /^Postgres 18, asynchronous I\/O/);
+    assert.doesNotMatch(copy.subject, /[⚡—!]/);
+    assert.ok(copy.subject.length <= SUBJECT_MAX_LENGTH);
+  });
+
+  test("a Pulse-only issue names the leading repository", () => {
+    const sections: Section[] = [{
+      type: "repos", module: "dev_pulse", title: "New repositories", label: "dev pulse",
+      repos: [{ fullName: "acme/queue", url: "https://github.com/acme/queue", description: "A Postgres job queue.", language: "TypeScript", stars: 138 }],
+    }];
+    const copy = templateCopy({ ...input, sections });
+    assert.equal(copy.subject, "acme/queue on GitHub");
+    assert.equal(copy.preheader, "A Postgres job queue.");
   });
 });
 
