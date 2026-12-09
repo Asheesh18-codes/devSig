@@ -1,0 +1,293 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ===========================================================================
+   Design tokens
+   ---------------------------------------------------------------------------
+   Every colour is defined once on :root and overridden in .dark. Nothing below
+   this block, and no component, should contain a raw hex value. A token that
+   only exists inside one theme silently breaks the other.
+
+   devSig is dark-first: the layout applies .dark before first paint unless the
+   visitor has chosen light. :root is the light theme because it is the one
+   that has to work with no class at all.
+   =========================================================================== */
+
+:root {
+  --bg: #fafaf7;
+  --surface: #ffffff;
+  --surface-sunken: #f1f1ec;
+
+  /* Three steps of text, each of which clears WCAG AA (4.5:1) on all three
+     backgrounds above. `subtle` is the lightest grey that still does: it is
+     used for dates and sources, which are small but are still content.
+     tests/ui/contrast.test.ts fails the build if an edit here breaks that. */
+  --text: #111113;
+  --text-muted: #52525c;
+  --text-subtle: #6b6b75;
+
+  --border: #e4e4dd;
+  --border-strong: #cfcfc6;
+
+  /* Two accents, on purpose. Lime is the brand, but as text on a light
+     background it fails contrast. So `accent` is what text and outlines use
+     (dark green here, lime in dark mode) and `accent-fill` is the lime that
+     fills buttons in both themes, always under dark text. */
+  --accent: #3f6212;
+  --accent-fill: #a3e635;
+  --accent-fill-hover: #bef264;
+  --accent-soft: #eef7dc;
+  --on-accent: #0f1a04;
+
+  --success: #15803d;
+  --success-soft: #eaf6ee;
+  --warning: #a16207;
+  --warning-soft: #fbf5e2;
+  --danger: #b91c1c;
+  --danger-soft: #fceeee;
+
+  --ring: color-mix(in oklab, var(--accent) 45%, transparent);
+  --grid-dot: color-mix(in oklab, var(--text) 9%, transparent);
+  --glow: color-mix(in oklab, var(--accent-fill) 26%, transparent);
+
+  --shadow-sm: 0 1px 2px rgb(17 17 19 / 0.05);
+  --shadow: 0 1px 3px rgb(17 17 19 / 0.06), 0 10px 28px -14px rgb(17 17 19 / 0.14);
+  --shadow-lg: 0 2px 8px rgb(17 17 19 / 0.06), 0 28px 56px -22px rgb(17 17 19 / 0.26);
+}
+
+.dark {
+  --bg: #09090b;
+  --surface: #111114;
+  --surface-sunken: #18181c;
+
+  --text: #f4f4f1;
+  --text-muted: #a3a3ad;
+  --text-subtle: #82828d;
+
+  --border: #232329;
+  --border-strong: #34343c;
+
+  --accent: #bef264;
+  --accent-fill: #bef264;
+  --accent-fill-hover: #d9f99d;
+  --accent-soft: #1b2410;
+  --on-accent: #0f1a04;
+
+  --success: #4ade80;
+  --success-soft: #10231a;
+  --warning: #fbbf24;
+  --warning-soft: #241d0c;
+  --danger: #f87171;
+  --danger-soft: #2a1414;
+
+  --grid-dot: color-mix(in oklab, var(--text) 8%, transparent);
+  --glow: color-mix(in oklab, var(--accent-fill) 16%, transparent);
+
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow: 0 1px 3px rgb(0 0 0 / 0.5), 0 10px 28px -14px rgb(0 0 0 / 0.7);
+  --shadow-lg: 0 2px 8px rgb(0 0 0 / 0.5), 0 28px 56px -22px rgb(0 0 0 / 0.85);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-fg: var(--text);
+  --color-muted: var(--text-muted);
+  --color-subtle: var(--text-subtle);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-accent: var(--accent);
+  --color-accent-fill: var(--accent-fill);
+  --color-accent-fill-hover: var(--accent-fill-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --shadow-card: var(--shadow);
+  --shadow-pop: var(--shadow-lg);
+
+  --animate-fade-up: fade-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  --animate-blink: blink 1.1s steps(1) infinite;
+  --animate-marquee: marquee 120s linear infinite;
+}
+
+/* ===========================================================================
+   Base
+   =========================================================================== */
+
+* {
+  border-color: var(--border);
+}
+
+html {
+  color-scheme: light;
+  scroll-behavior: smooth;
+  /* Stops iOS from inflating text in landscape. */
+  -webkit-text-size-adjust: 100%;
+}
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  /* A wide element should never make the whole page scroll sideways. */
+  overflow-x: clip;
+}
+
+/* Deliberately no bare button/input/a rules here. Components own their own
+   appearance (components/ui.tsx), so nothing has to fight a global style. */
+
+::selection {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+/* ===========================================================================
+   Surfaces
+   =========================================================================== */
+
+/* The dot grid behind the landing page and the app shell. A gradient, not an
+   image: nothing to download, and it follows the theme. */
+.bg-grid {
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* Fades a decorative layer out toward its edges. */
+.mask-fade {
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, black 30%, transparent 78%);
+}
+.mask-fade-b {
+  mask-image: linear-gradient(to bottom, black 55%, transparent);
+}
+.mask-fade-x {
+  mask-image: linear-gradient(to right, transparent, black 12%, black 88%, transparent);
+}
+
+.glow {
+  background: radial-gradient(closest-side, var(--glow), transparent);
+}
+
+/* ===========================================================================
+   Motion
+   ---------------------------------------------------------------------------
+   Transform and opacity only, so everything stays on the compositor and never
+   triggers layout. The reduced-motion block at the end switches all of it off.
+   =========================================================================== */
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(18px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes blink {
+  0%, 49%   { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+
+/* The hero stack. Each card keeps its place in 3D (set inline through custom
+   properties) and bobs a few pixels around it. */
+@keyframes card-float {
+  0%, 100% { transform: translate3d(var(--x, 0), var(--y, 0), var(--z, 0)) rotateY(var(--ry, 0deg)) rotateX(var(--rx, 0deg)); }
+  50%      { transform: translate3d(var(--x, 0), calc(var(--y, 0px) - 9px), var(--z, 0)) rotateY(var(--ry, 0deg)) rotateX(var(--rx, 0deg)); }
+}
+
+@keyframes card-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.hero-stage {
+  perspective: 1300px;
+}
+
+.hero-tilt {
+  transform-style: preserve-3d;
+  /* --tx / --ty are written by the pointer handler. The transition is what
+     makes the stack ease toward the cursor instead of snapping to it. */
+  transform: rotateX(calc(8deg + var(--ty, 0deg))) rotateY(calc(-14deg + var(--tx, 0deg)));
+  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.hero-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  /* The resting position is a real style, not only a keyframe. If it lived
+     only in the animation, switching animations off (reduced motion) would
+     drop every card back to the origin in a pile. */
+  transform: translate3d(var(--x, 0), var(--y, 0), var(--z, 0)) rotateY(var(--ry, 0deg)) rotateX(var(--rx, 0deg));
+  animation:
+    card-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) backwards,
+    card-float 8s ease-in-out infinite;
+  animation-delay: var(--delay, 0s), var(--float-delay, 0s);
+}
+
+/* Scroll-linked reveal. Progressive enhancement twice over: browsers without
+   scroll timelines simply show the content, and so does anyone who prefers
+   reduced motion. The second guard matters more than it looks. The blanket
+   reduced-motion rule below shortens durations, but a scroll-driven animation
+   has no duration to shorten, so without this it would leave every section
+   invisible until scrolled to. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: fade-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 38%;
+    }
+  }
+}
+
+/* Route changes cross-fade where the browser supports view transitions. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.22s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .hero-tilt {
+    transform: rotateX(8deg) rotateY(-14deg);
+  }
+}
