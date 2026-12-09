@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import {
   applyMigrations,
   as,
+  asService,
   closeDatabase,
   createUser,
   db,
@@ -94,6 +95,49 @@ describe("migrations", () => {
     );
     assert.deepEqual(unprotected, [], "a table without RLS is readable by anyone holding the anon key");
   });
+});
+
+test("Learn progress is recorded only for successfully sent questions and keeps the first send time", async () => {
+  const reader = await createUser();
+  const [topic] = await rows<{ id: number }>(
+    "insert into public.learn_topics (domain, title) values ('Backend', 'Locks') returning id"
+  );
+  const [item] = await rows<{ id: number }>(
+    "insert into public.learn_items (topic_id, question, answer_md) values ($1, 'When should a lock expire?', 'Define a lease.') returning id",
+    [topic.id]
+  );
+
+  async function delivery(kind: "preview" | "manual" | "scheduled", slot: string) {
+    const [record] = await rows<{ id: string }>(
+      "insert into public.deliveries (user_id, dedupe_key, kind, modules) values ($1, $2, $3, '{learn}') returning id",
+      [reader, `${kind}:${reader}:${slot}`, kind]
+    );
+    await db.query(
+      "insert into public.delivery_items (delivery_id, user_id, module, item_type, ref) values ($1, $2, 'learn', 'question', $3)",
+      [record.id, reader, String(item.id)]
+    );
+    return record.id;
+  }
+
+  const stamp = "2026-10-01T09:00:00.000Z";
+  const sent = (id: string, at = stamp) => asService(() =>
+    db.query("update public.deliveries set status = 'sent', sent_at = $2 where id = $1", [id, at])
+  );
+  const progress = () => rows(
+    "select sent_at, revealed_at, self_rating from public.learn_progress where user_id = $1 and item_id = $2",
+    [reader, item.id]
+  );
+  await sent(await delivery("preview", "view"));
+  await db.query("update public.deliveries set status = 'failed' where id = $1", [await delivery("manual", "failed")]);
+  await db.query("update public.deliveries set status = 'skipped' where id = $1", [await delivery("scheduled", "skipped")]);
+  const success = await delivery("manual", "success");
+  assert.deepEqual(await progress(), [], "previews and unsuccessful deliveries leave no progress");
+
+  await sent(success);
+  assert.deepEqual(await progress(), [{ sent_at: new Date(stamp), revealed_at: null, self_rating: null }]);
+  await db.query("update public.learn_progress set self_rating = 4, revealed_at = $2 where user_id = $1", [reader, stamp]);
+  await sent(success, "2026-10-02T09:00:00.000Z");
+  assert.deepEqual(await progress(), [{ sent_at: new Date(stamp), revealed_at: new Date(stamp), self_rating: 4 }]);
 });
 
 describe("profiles", () => {
