@@ -11,6 +11,7 @@ import {
   type ScheduleSubscription,
 } from "@/lib/delivery/schedule";
 import { buildDedupeKey, manualSlot } from "@/lib/delivery/ledger";
+import { buildScheduledIssueEvents } from "@/lib/inngest/functions/delivery";
 
 function profile(overrides: Partial<ScheduleProfile> = {}): ScheduleProfile {
   return {
@@ -191,6 +192,64 @@ describe("evaluateDue: bundling", () => {
     const together = evaluateDue(profile(), [eol, sub({ module: "digest" })], THU_0900);
     assert.equal(together.due, true);
     assert.deepEqual(together.modules, ["eol_watch", "digest"]);
+  });
+});
+
+describe("scheduled issue events", () => {
+  test("queues one issue with every due module for each reader", () => {
+    const events = buildScheduledIssueEvents(
+      [
+        profile({ timezone: "America/Los_Angeles" }),
+        profile({ user_id: "user-2", timezone: "Asia/Kolkata" }),
+        profile({ user_id: "user-3" }),
+      ],
+      [
+        { user_id: "user-1", ...sub({ module: "digest" }) },
+        { user_id: "user-1", ...sub({ module: "eol_watch" }) },
+        { user_id: "user-1", ...sub({ module: "dev_pulse" }) },
+        { user_id: "user-1", ...sub({ module: "learn", is_active: false }) },
+        { user_id: "user-2", ...sub({ module: "digest" }) },
+        { user_id: "user-2", ...sub({ module: "repo_guard" }) },
+        { user_id: "user-3", ...sub({ module: "digest" }) },
+      ],
+      ["user-2"],
+      new Date("2026-10-01T02:30:00Z")
+    );
+
+    assert.deepEqual(events, [
+      {
+        name: "issue.send",
+        data: {
+          userId: "user-1",
+          kind: "scheduled",
+          modules: ["eol_watch", "digest", "dev_pulse"],
+          dedupeKey: "scheduled:user-1:2026-09-30",
+        },
+      },
+      {
+        name: "issue.send",
+        data: {
+          userId: "user-2",
+          kind: "scheduled",
+          modules: ["repo_guard", "digest"],
+          dedupeKey: "scheduled:user-2:2026-10-01",
+        },
+      },
+    ]);
+  });
+
+  test("keeps the same daily key if due modules change on the next tick", () => {
+    const reader = profile();
+    const digest = { user_id: reader.user_id, ...sub() };
+    const pulse = { user_id: reader.user_id, ...sub({ module: "dev_pulse" }) };
+    const [first] = buildScheduledIssueEvents([reader], [digest], [], THU_0900);
+    const [later] = buildScheduledIssueEvents(
+      [reader], [digest, pulse], [], new Date("2026-10-01T09:30:00Z")
+    );
+
+    assert.deepEqual(first.data.modules, ["digest"]);
+    assert.deepEqual(later.data.modules, ["digest", "dev_pulse"]);
+    assert.equal(later.data.dedupeKey, first.data.dedupeKey);
   });
 });
 

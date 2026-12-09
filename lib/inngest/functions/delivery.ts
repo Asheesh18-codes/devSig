@@ -18,6 +18,48 @@ import {
 } from "@/lib/delivery/schedule";
 import { sendIssueEmail } from "@/lib/email/send";
 
+type ReaderSubscription = ScheduleSubscription & { user_id: string };
+
+export function buildScheduledIssueEvents(
+  profiles: ScheduleProfile[],
+  subscriptions: ReaderSubscription[],
+  guardNews: string[],
+  now: Date
+): { name: typeof EVENTS.sendIssue; data: SendIssueEvent }[] {
+  const hasGuardNews = new Set(guardNews);
+  const guardOnly: ReadonlySet<Module> = new Set(["repo_guard"]);
+  const nothing: ReadonlySet<Module> = new Set();
+
+  const subsByUser = new Map<string, ScheduleSubscription[]>();
+  for (const sub of subscriptions) {
+    const list = subsByUser.get(sub.user_id) ?? [];
+    list.push(sub);
+    subsByUser.set(sub.user_id, list);
+  }
+
+  return profiles.flatMap((profile) => {
+    const verdict = evaluateDue(
+      profile,
+      subsByUser.get(profile.user_id) ?? [],
+      now,
+      hasGuardNews.has(profile.user_id) ? guardOnly : nothing
+    );
+    if (!verdict.due) return [];
+
+    return [{
+      name: EVENTS.sendIssue,
+      data: {
+        userId: profile.user_id,
+        kind: "scheduled",
+        modules: verdict.modules,
+        // All modules share the reader's local daily slot, even when the
+        // set of due modules changes between scheduler ticks.
+        dedupeKey: buildDedupeKey("scheduled", profile.user_id, verdict.slot),
+      },
+    }];
+  });
+}
+
 /**
  * The scheduler.
  *
@@ -72,50 +114,15 @@ export const scheduleIssues = inngest.createFunction(
       return { profiles, subscriptions, guardNews: guardNews.map((row) => row.user_id) };
     });
 
-    const hasGuardNews = new Set(guardNews);
-    const guardOnly: ReadonlySet<Module> = new Set<Module>(["repo_guard"]);
-    const nothing: ReadonlySet<Module> = new Set<Module>();
-
-    const subsByUser = new Map<string, ScheduleSubscription[]>();
-    for (const sub of subscriptions) {
-      const list = subsByUser.get(sub.user_id as string) ?? [];
-      list.push(sub as unknown as ScheduleSubscription);
-      subsByUser.set(sub.user_id as string, list);
-    }
-
-    const due = (profiles as ScheduleProfile[])
-      .map((profile) => ({
-        profile,
-        verdict: evaluateDue(
-          profile,
-          subsByUser.get(profile.user_id) ?? [],
-          now,
-          hasGuardNews.has(profile.user_id) ? guardOnly : nothing
-        ),
-      }))
-      .filter((row) => row.verdict.due);
-
-    if (due.length === 0) return { checked: profiles.length, dispatched: 0 };
-
-    // The dedupe key makes this fan-out safe to repeat. If the cron fires
-    // twice or a tick is retried, the same keys come back and the sends
-    // collapse into one.
-    await step.sendEvent(
-      "dispatch",
-      due.flatMap(({ profile, verdict }) => 
-        verdict.modules.map(module => ({
-          name: EVENTS.sendIssue,
-          data: {
-            userId: profile.user_id,
-            kind: "scheduled",
-            modules: [module],
-            dedupeKey: buildDedupeKey("scheduled", profile.user_id, `${verdict.slot}-${module}`),
-          } satisfies SendIssueEvent,
-        }))
-      )
+    const events = buildScheduledIssueEvents(
+      profiles as ScheduleProfile[],
+      subscriptions as ReaderSubscription[],
+      guardNews,
+      now
     );
+    if (events.length > 0) await step.sendEvent("dispatch", events);
 
-    return { checked: profiles.length, dispatched: due.length };
+    return { checked: profiles.length, dispatched: events.length };
   }
 );
 
