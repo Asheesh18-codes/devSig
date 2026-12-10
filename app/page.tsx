@@ -71,7 +71,7 @@ const MODULES = [
     icon: Rocket,
     name: "Release Radar",
     live: true,
-    body: "Release notes for your dependencies and starred repos, with breaking changes called out.",
+    body: "Official release notes for dependencies in the repos you watch, with breaking changes called out.",
     detail: "breaking changes first",
   },
 ];

@@ -19,6 +19,7 @@ export const inngest = new Inngest({
 export const EVENTS = {
   enrich: "content.enrich",
   companyRadarRefresh: "radar.companies.refresh",
+  releaseRadarRefresh: "radar.releases.refresh",
   sendIssue: "issue.send",
   /** Scan one repository now. */
   guardScan: "guard.scan",

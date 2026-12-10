@@ -101,7 +101,7 @@ async function runModule(
     case "company_radar":
       return assembleCompanyRadar(profile, coverageDays(subscription ?? { frequency: "weekly" }));
     case "release_radar":
-      return assembleReleaseRadar(profile);
+      return assembleReleaseRadar(profile, coverageDays(subscription ?? { frequency: "weekly" }));
     default:
       return { sections: [], seen: [] };
   }

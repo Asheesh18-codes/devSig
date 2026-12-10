@@ -144,6 +144,11 @@ npm run jobs:kick
 Watch the runs at <http://localhost:8288>. Ingest takes under a minute; enriching (embeddings,
 clustering, summaries) is paced to stay inside the free model tiers and takes a few minutes.
 
+For Release Radar, watch a repository in Repo Guard, let its dependency scan finish, then enable
+Release Radar under Modules. Run `npm run jobs:kick` after that first scan to fetch release notes
+immediately. The daily job checks for newer stable versions of direct npm, PyPI, and crates.io
+dependencies whose maintainers publish notes on GitHub Releases.
+
 ### Smoke test
 
 1. Sign up at `/signin`.
@@ -188,7 +193,7 @@ minutes.
 |---|---|
 | `npm run dev` | The app |
 | `npm run dev:inngest` | The background job runner |
-| `npm run jobs:kick` | Run ingest, EOL, Dev Pulse, Company Radar, and due Repo Guard scans now |
+| `npm run jobs:kick` | Run ingest, EOL, Dev Pulse, both Radars, and due Repo Guard scans now |
 | `npm run db:migrate` / `db:status` | Apply or list migrations |
 | `npm test` | 293 tests, including the migrations against a real Postgres (in-process) |
 | `npm run typecheck` / `npm run lint` | Static checks |

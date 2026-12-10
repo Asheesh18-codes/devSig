@@ -7,7 +7,7 @@ import { EVENTS, inngest } from "@/lib/inngest/client";
  *
  * A fresh install has an empty content pool, no lifecycle data and no trending
  * repos, so the first preview would have nothing in it for up to two hours.
- * This fills all three, refreshes Company Radar, and scans watched repos that are due. Needs
+ * This fills all three, refreshes both Radars, and scans watched repos that are due. Needs
  * both `npm run dev` and `npm run dev:inngest` running, because it only sends
  * events; the app does the work.
  */
@@ -17,6 +17,7 @@ async function main() {
     { name: "eol.refresh", data: {} },
     { name: "pulse.refresh", data: {} },
     { name: EVENTS.companyRadarRefresh, data: {} },
+    { name: EVENTS.releaseRadarRefresh, data: {} },
     { name: "guard.sweep", data: {} },
   ];
 

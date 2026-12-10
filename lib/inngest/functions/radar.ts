@@ -1,5 +1,7 @@
 import { EVENTS, inngest } from "@/lib/inngest/client";
 import { refreshCompanyUpdates, type RadarCompany } from "@/lib/radar/company";
+import { loadWatchedPackages, packageKey } from "@/lib/radar/dependencies";
+import { refreshPackageReleases } from "@/lib/radar/releases";
 import { COMPANY_FEEDS } from "@/lib/radar/sources";
 import { createAdminClient } from "@/lib/supabase-admin";
 
@@ -39,49 +41,32 @@ export const generateCompanyUpdates = inngest.createFunction(
   }
 );
 
-/**
- * Release Radar updates generator.
- * Runs daily to check for new releases in monitored ecosystems.
- */
 export const generateReleaseUpdates = inngest.createFunction(
   {
     id: "radar-releases",
-    triggers: [{ cron: "45 2 * * *" }], // 2:45 AM
+    triggers: [{ cron: "45 2 * * *" }, { event: EVENTS.releaseRadarRefresh }],
     concurrency: { limit: 1 },
     retries: 1,
   },
   async ({ step }) => {
-    const supabase = createAdminClient();
-
-    // 1. Fetch packages to monitor
-    // In a real implementation this would query unique `package_versions`
-    const packages = [
-      { ecosystem: "npm", name: "react", url: "https://github.com/facebook/react/releases" },
-      { ecosystem: "npm", name: "next", url: "https://github.com/vercel/next.js/releases" }
-    ];
-
-    let generated = 0;
-
+    const { packages, checkedAt } = await step.run("fetch-watched-packages", async () => ({
+      packages: await loadWatchedPackages(),
+      checkedAt: new Date().toISOString(),
+    }));
+    let releasesSaved = 0;
+    const failedPackages: { package: string; error: string }[] = [];
     for (const pkg of packages) {
-      await step.run(`fetch-releases-${pkg.ecosystem}-${pkg.name}`, async () => {
-        // 1. Fetch releases from GitHub or npm registry
-        // 2. Identify if there's a new version since the last one in package_releases
-        
-        if (Math.random() > 0.7) {
-          const version = `19.${Math.floor(Math.random() * 10)}.${Math.floor(Math.random() * 10)}`;
-          const { error } = await supabase.from("package_releases").insert({
-            ecosystem: pkg.ecosystem,
-            name: pkg.name,
-            version: version,
-            release_notes_md: "Added new concurrent rendering features and fixed hydration mismatch bugs.",
-            breaking_changes: false,
-            url: `${pkg.url}/tag/v${version}`,
-          });
-          if (!error) generated++;
+      const key = packageKey(pkg);
+      const result = await step.run(`refresh-${key}`, async () => {
+        try {
+          return { count: await refreshPackageReleases(pkg, new Date(checkedAt)), error: null };
+        } catch (error) {
+          return { count: 0, error: error instanceof Error ? error.message : String(error) };
         }
       });
+      releasesSaved += result.count;
+      if (result.error) failedPackages.push({ package: key, error: result.error });
     }
-
-    return { packagesChecked: packages.length, releasesFound: generated };
+    return { packagesChecked: packages.length, releasesSaved, failedPackages };
   }
 );

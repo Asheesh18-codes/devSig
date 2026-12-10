@@ -140,6 +140,25 @@ test("Learn progress is recorded only for successfully sent questions and keeps 
   assert.deepEqual(await progress(), [{ sent_at: new Date(stamp), revealed_at: new Date(stamp), self_rating: 4 }]);
 });
 
+test("Release Radar exposes verified notes after migration replay and keeps one row per package version", async () => {
+  await db.exec("begin");
+  try {
+    await db.exec(`insert into public.package_releases (ecosystem, name, version, release_notes_md)
+      values ('npm', 'radar-test', '2.0.0', 'Generated placeholder'), ('npm', 'radar-test', '3.0.0', 'Old placeholder')`);
+    await asService(() => db.exec(`insert into public.package_releases (ecosystem, name, version, release_notes_md, url, source_url)
+      values ('npm', 'radar-test', '2.0.0', 'Official notes', 'https://github.com/example/radar-test/releases/tag/v2.0.0',
+              'https://registry.npmjs.org/radar-test')
+      on conflict (ecosystem, name, version) do update set release_notes_md = excluded.release_notes_md,
+          url = excluded.url, source_url = excluded.source_url`));
+    await applyMigrations();
+    assert.deepEqual(await as(null, () => rows(
+      "select version, release_notes_md from public.package_releases where name = 'radar-test'"
+    )), [{ version: "2.0.0", release_notes_md: "Official notes" }]);
+  } finally {
+    await db.exec("rollback");
+  }
+});
+
 test("Company Radar exposes only feed-backed updates and preserves follows when merging the duplicate seed", async () => {
   await db.exec("begin");
   try {

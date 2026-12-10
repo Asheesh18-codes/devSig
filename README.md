@@ -20,7 +20,7 @@ The whole thing runs on free tiers.
 | **Repo Guard** | Built | Connect GitHub, pick repos, get told when a dependency is vulnerable, hijacked or deprecated, with the command that fixes it. |
 | **Learn** | Built | A system design question at your level, with a worked answer. |
 | **Company Radar** | Built | New posts, changelog entries, and releases from official feeds for the companies you follow. |
-| **Release Radar** | Built | Release notes for your dependencies, breaking changes first. |
+| **Release Radar** | Built | Official GitHub release notes for direct npm, PyPI, and crates.io dependencies in repos you watch. |
 
 Modules have their own cadence, but everything due on the same day arrives as one email. If
 there is nothing new, nothing is sent.

@@ -6,7 +6,7 @@ import type { Frequency, Module } from "@/lib/delivery/schedule";
  */
 
 /** Modules a user can switch on today. The rest of the schema is ahead of the UI. */
-export const AVAILABLE_MODULES = ["digest", "dev_pulse", "eol_watch", "repo_guard", "learn", "company_radar"] as const satisfies readonly Module[];
+export const AVAILABLE_MODULES = ["digest", "dev_pulse", "eol_watch", "repo_guard", "learn", "company_radar", "release_radar"] as const satisfies readonly Module[];
 export type AvailableModule = (typeof AVAILABLE_MODULES)[number];
 
 export function isAvailable(value: Module): value is AvailableModule {
@@ -90,11 +90,12 @@ export const MODULE_META: ModuleMeta[] = [
   {
     module: "release_radar",
     name: "Release Radar",
-    description: "Release notes for your dependencies, breaking changes first.",
-    available: false,
+    description: "Official release notes for dependencies in your watched repos, with breaking changes first.",
+    available: true,
     hasCadence: true,
     defaultFrequency: "weekly",
     defaultOn: false,
+    note: "Requires a Repo Guard scan. Supports direct npm, PyPI and crates.io dependencies with public GitHub release notes.",
   },
 ];
 
