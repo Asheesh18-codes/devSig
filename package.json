@@ -35,13 +35,13 @@
     "linkedom": "^0.18.13",
     "lucide-react": "^1.49.0",
     "motion": "^12.43.0",
-    "next": "^16.3.8",
+    "next": "^16.5.1",
     "nodemailer": "^10.0.13",
     "openai": "^6.49.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-markdown": "^10.1.0",
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
@@ -53,15 +53,20 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "eslint": "^10.11.0",
-    "eslint-config-next": "^16.3.8",
+    "eslint-config-next": "^16.5.1",
     "inngest-cli": "^1.45.1",
     "pg": "^8.23.1",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5"
   },
+  "overrides": {
+    "inngest": {
+      "zod": "$zod"
+    }
+  },
   "allowScripts": {
-    "sharp@0.35.4": true,
+    "sharp@0.35.6": true,
     "unrs-resolver@1.12.2": true,
     "inngest-cli@1.45.1": true,
     "esbuild": false,
