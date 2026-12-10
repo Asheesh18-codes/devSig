@@ -34,7 +34,7 @@ export default async function CompaniesPage() {
     <Page>
       <PageHeader 
         title="Company Radar" 
-        description="Follow engineering organizations to receive updates when they ship, publish blog posts, or experience incidents." 
+        description="Get new posts and changelog entries from the companies you follow."
         action={<CompanyActions />}
       />
 

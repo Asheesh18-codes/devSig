@@ -188,7 +188,7 @@ minutes.
 |---|---|
 | `npm run dev` | The app |
 | `npm run dev:inngest` | The background job runner |
-| `npm run jobs:kick` | Run ingest, EOL and Dev Pulse now |
+| `npm run jobs:kick` | Run ingest, EOL, Dev Pulse, Company Radar, and due Repo Guard scans now |
 | `npm run db:migrate` / `db:status` | Apply or list migrations |
 | `npm test` | 293 tests, including the migrations against a real Postgres (in-process) |
 | `npm run typecheck` / `npm run lint` | Static checks |

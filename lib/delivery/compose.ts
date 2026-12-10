@@ -99,7 +99,7 @@ async function runModule(
     case "learn":
       return assembleLearn(profile);
     case "company_radar":
-      return assembleCompanyRadar(profile);
+      return assembleCompanyRadar(profile, coverageDays(subscription ?? { frequency: "weekly" }));
     case "release_radar":
       return assembleReleaseRadar(profile);
     default:

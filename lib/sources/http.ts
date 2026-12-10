@@ -18,6 +18,7 @@ export interface FetchOptions {
   headers?: Record<string, string>;
   timeoutMs?: number;
   accept?: string;
+  redirect?: RequestRedirect;
 }
 
 export async function politeFetch(url: string, options: FetchOptions = {}): Promise<Response> {
@@ -28,7 +29,7 @@ export async function politeFetch(url: string, options: FetchOptions = {}): Prom
         accept: options.accept ?? "*/*",
         ...options.headers,
       },
-      redirect: "follow",
+      redirect: options.redirect ?? "follow",
       signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
     });
 
@@ -54,7 +55,7 @@ export async function fetchJSON<T>(url: string, options: FetchOptions = {}): Pro
 
 /** Run tasks with a concurrency ceiling, collecting failures instead of throwing. */
 export async function mapLimit<T, R>(
-  items: T[],
+  items: readonly T[],
   limit: number,
   fn: (item: T) => Promise<R>
 ): Promise<{ item: T; result?: R; error?: string }[]> {

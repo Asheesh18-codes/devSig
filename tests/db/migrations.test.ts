@@ -140,6 +140,33 @@ test("Learn progress is recorded only for successfully sent questions and keeps 
   assert.deepEqual(await progress(), [{ sent_at: new Date(stamp), revealed_at: new Date(stamp), self_rating: 4 }]);
 });
 
+test("Company Radar exposes only feed-backed updates and preserves follows when merging the duplicate seed", async () => {
+  await db.exec("begin");
+  try {
+    const reader = await createUser();
+    const [company] = await rows<{ id: number }>("select id from public.companies where slug = 'supabase'");
+    const [duplicate] = await rows<{ id: number }>("select id from public.companies where slug = 'supabase-1'");
+    await db.query("insert into public.user_companies (user_id, company_id) values ($1, $2)", [reader, duplicate.id]);
+    await db.query(
+      `insert into public.company_updates (company_id, kind, title, url, source_feed_url)
+       values ($1, 'shipped', 'Legacy placeholder', 'https://supabase.com/blog/new-feature-123', null),
+              ($1, 'wrote', 'Official post', 'https://supabase.com/blog/official', 'https://supabase.com/rss.xml')`,
+      [company.id]
+    );
+
+    await applyMigrations();
+    await applyMigrations();
+
+    assert.deepEqual(await as(reader, () => rows("select company_id from public.user_companies")), [{ company_id: company.id }]);
+    assert.deepEqual(await as(null, () => rows("select title from public.company_updates")), [{ title: "Official post" }]);
+    assert.deepEqual(await rows("select title from public.company_updates order by title"), [
+      { title: "Legacy placeholder" }, { title: "Official post" },
+    ]);
+  } finally {
+    await db.exec("rollback");
+  }
+});
+
 describe("profiles", () => {
   test("a new account gets a profile, with its tokens, from the trigger", async () => {
     const id = await createUser("ada@example.com", { user_name: "ada" });

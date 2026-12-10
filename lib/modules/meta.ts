@@ -81,7 +81,7 @@ export const MODULE_META: ModuleMeta[] = [
   {
     module: "company_radar",
     name: "Company Radar",
-    description: "What the companies you follow shipped, wrote and open-sourced.",
+    description: "New posts, changelog entries and releases from the companies you follow.",
     available: true,
     hasCadence: true,
     defaultFrequency: "weekly",

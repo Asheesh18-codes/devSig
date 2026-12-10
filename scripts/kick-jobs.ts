@@ -1,4 +1,4 @@
-import { inngest } from "@/lib/inngest/client";
+import { EVENTS, inngest } from "@/lib/inngest/client";
 
 /**
  * Runs the background jobs once, now, instead of waiting for their crons.
@@ -7,7 +7,7 @@ import { inngest } from "@/lib/inngest/client";
  *
  * A fresh install has an empty content pool, no lifecycle data and no trending
  * repos, so the first preview would have nothing in it for up to two hours.
- * This fills all three, and scans any watched repository that is due. Needs
+ * This fills all three, refreshes Company Radar, and scans watched repos that are due. Needs
  * both `npm run dev` and `npm run dev:inngest` running, because it only sends
  * events; the app does the work.
  */
@@ -16,6 +16,7 @@ async function main() {
     { name: "content.ingest", data: {} },
     { name: "eol.refresh", data: {} },
     { name: "pulse.refresh", data: {} },
+    { name: EVENTS.companyRadarRefresh, data: {} },
     { name: "guard.sweep", data: {} },
   ];
 
@@ -29,7 +30,7 @@ async function main() {
     process.exit(1);
   }
 
-  console.log("Queued: content.ingest, eol.refresh, pulse.refresh, guard.sweep");
+  console.log(`Queued: ${events.map(({ name }) => name).join(", ")}`);
   console.log("Watch them run at http://localhost:8288 (ingest then enrich takes a few minutes).");
 }
 

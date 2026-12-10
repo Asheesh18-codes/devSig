@@ -51,13 +51,14 @@ function atomLink(link: unknown): string {
 /**
  * Feeds sometimes date an item in the future (an event listing, a timezone
  * slip). Left alone it would outrank everything on recency for months, so it is
- * pulled back to now.
+ * pulled back to now by default. Company Radar keeps the timestamp so it can
+ * wait until the publisher's stated publication time.
  */
-function toIso(value: string): string | undefined {
+function toIso(value: string, preserveFutureDates: boolean): string | undefined {
   if (!value) return undefined;
   const time = Date.parse(value);
   if (Number.isNaN(time)) return undefined;
-  return new Date(Math.min(time, Date.now())).toISOString();
+  return new Date(preserveFutureDates ? time : Math.min(time, Date.now())).toISOString();
 }
 
 function absolutise(href: string, base: string): string {
@@ -72,7 +73,7 @@ function absolutise(href: string, base: string): string {
  * Parse RSS 2.0, Atom and RDF into one shape. Exported for tests: it is pure,
  * and feed formats are exactly the kind of thing that breaks quietly.
  */
-export function parseFeed(xml: string, source: SourceDef): RawItem[] {
+export function parseFeed(xml: string, source: SourceDef, preserveFutureDates = false): RawItem[] {
   const doc = parser.parse(xml) as Record<string, any>;
 
   const base = {
@@ -97,7 +98,7 @@ export function parseFeed(xml: string, source: SourceDef): RawItem[] {
       title,
       description: htmlToText(text(item.description) || text(item["content:encoded"])),
       author: text(item["dc:creator"]) || text(item.author) || undefined,
-      publishedAt: toIso(text(item.pubDate) || text(item["dc:date"])),
+      publishedAt: toIso(text(item.pubDate) || text(item["dc:date"]), preserveFutureDates),
     });
   }
 
@@ -112,7 +113,7 @@ export function parseFeed(xml: string, source: SourceDef): RawItem[] {
       title,
       description: htmlToText(text(entry.summary) || text(entry.content)),
       author: text(asArray(entry.author)[0]?.name) || undefined,
-      publishedAt: toIso(text(entry.published) || text(entry.updated)),
+      publishedAt: toIso(text(entry.published) || text(entry.updated), preserveFutureDates),
     });
   }
 
@@ -130,13 +131,18 @@ export function parseFeed(xml: string, source: SourceDef): RawItem[] {
  * the server answers 304 with no body, which is cheaper for both sides and is
  * what a well-behaved reader does.
  */
-export async function fetchRss(source: SourceDef, state: FetchState = {}): Promise<FetchResult> {
+export async function fetchRss(
+  source: SourceDef,
+  state: FetchState = {},
+  options: { redirect?: RequestRedirect; preserveFutureDates?: boolean } = {}
+): Promise<FetchResult> {
   const headers: Record<string, string> = {};
   if (state.etag) headers["if-none-match"] = state.etag;
   if (state.lastModified) headers["if-modified-since"] = state.lastModified;
 
   const response = await politeFetch(source.url, {
     headers,
+    redirect: options.redirect,
     accept: "application/atom+xml, application/rss+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5",
   });
 
@@ -150,7 +156,7 @@ export async function fetchRss(source: SourceDef, state: FetchState = {}): Promi
   }
 
   return {
-    items: parseFeed(xml, source),
+    items: parseFeed(xml, source, options.preserveFutureDates),
     etag: response.headers.get("etag"),
     lastModified: response.headers.get("last-modified"),
   };
