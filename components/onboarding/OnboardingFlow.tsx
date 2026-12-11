@@ -91,6 +91,7 @@ export default function OnboardingFlow({
   doneHref = "/app",
   githubOutcome,
   githubConnectHref = "/api/github/connect",
+  stackSuggestions = [],
 }: {
   initial: Me;
   /** Where to go once setup is finished. */
@@ -99,6 +100,7 @@ export default function OnboardingFlow({
   githubOutcome?: string;
   /** Where "Connect GitHub" goes. Null in the demo. */
   githubConnectHref?: string | null;
+  stackSuggestions?: string[];
 }) {
   const router = useRouter();
   const { showError, showSuccess } = useNotification();
@@ -111,7 +113,7 @@ export default function OnboardingFlow({
 
   const [domains, setDomains] = useState(initial.profile.domains);
   const [level, setLevel] = useState(initial.profile.level);
-  const [stack, setStack] = useState(initial.profile.stack);
+  const [stack, setStack] = useState(initial.profile.stack.length ? initial.profile.stack : stackSuggestions);
   const [length, setLength] = useState(initial.profile.digest_length);
   const [modules, setModules] = useState<ModuleSetting[]>(withModuleDefaults(initial.subscriptions));
   const [sendTime, setSendTime] = useState(initial.profile.send_time);
@@ -145,7 +147,7 @@ export default function OnboardingFlow({
       await saveMe({
         domains,
         level,
-        stack,
+        ...(current.id === "stack" ? { stack } : {}),
         digest_length: length,
         subscriptions: modules,
         send_time: sendTime,
@@ -241,7 +243,16 @@ export default function OnboardingFlow({
                   </div>
                 )}
 
-                {current.id === "stack" && <StackPicker value={stack} onChange={setStack} domains={domains} />}
+                {current.id === "stack" && (
+                  <>
+                    {stackSuggestions.length > 0 && (
+                      <p className="mb-4 text-sm text-muted">
+                        We preselected technologies from your public GitHub repos. Add or remove any before continuing.
+                      </p>
+                    )}
+                    <StackPicker value={stack} onChange={setStack} domains={domains} />
+                  </>
+                )}
 
                 {current.id === "repos" && <RepoStep connectHref={githubConnectHref} />}
 
