@@ -3,7 +3,7 @@
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Check, Copy, Plus, RefreshCw, Trash2, Unplug } from "lucide-react";
-import { Button, Input, Switch, cx } from "@/components/ui";
+import { Button, Input, Select, Switch, cx } from "@/components/ui";
 import { useNotification } from "@/contexts/NotificationContext";
 import { addRepo, disconnectGithub, removeRepo, scanRepo, setRepoWatching } from "@/lib/api-client";
 
@@ -63,8 +63,8 @@ export function GithubOutcome({ outcome }: { outcome?: string }) {
   return null;
 }
 
-/** Watch a public repository by typing its name. */
-export function AddRepoForm({ disabled, onAdded }: { disabled?: boolean; onAdded?: () => void }) {
+/** Watch a public repository by name or from a list of GitHub repositories. */
+export function AddRepoForm({ disabled, onAdded, choices }: { disabled?: boolean; onAdded?: () => void; choices?: string[] }) {
   const router = useRouter();
   const { showError, showSuccess } = useNotification();
   const [value, setValue] = useState("");
@@ -77,9 +77,10 @@ export function AddRepoForm({ disabled, onAdded }: { disabled?: boolean; onAdded
     try {
       const { repo } = await addRepo(value.trim());
       setValue("");
-      showSuccess(`Watching ${repo.fullName}`, "The first scan takes a few seconds.");
+      showSuccess(`Watching ${repo.fullName}`, "Repo Guard will scan this repository in the background.");
       onAdded?.();
-      router.refresh();
+      if (choices) router.push(`/app/repos/${repo.id}`);
+      else router.refresh();
     } catch (err) {
       showError("Could not add that repository", err instanceof Error ? err.message : undefined);
     } finally {
@@ -89,23 +90,28 @@ export function AddRepoForm({ disabled, onAdded }: { disabled?: boolean; onAdded
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-2 sm:flex-row">
-      <label htmlFor="add-repo" className="sr-only">
-        Public repository, as owner/name or a github.com link
-      </label>
-      <Input
-        id="add-repo"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        placeholder="owner/name or a github.com link"
-        autoComplete="off"
-        autoCapitalize="none"
-        spellCheck={false}
-        className="font-mono text-[13px] sm:flex-1"
-        disabled={disabled}
-      />
+      {choices ? (
+        <Select aria-label="Your public GitHub repository" value={value} onChange={(e) => setValue(e.target.value)} className="sm:flex-1" disabled={disabled || busy}>
+          <option value="">Select a public repository</option>
+          {choices.map((repo) => <option key={repo} value={repo}>{repo}</option>)}
+        </Select>
+      ) : (
+        <Input
+          id="add-repo"
+          aria-label="Public repository, as owner/name or a github.com link"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder="owner/name or a github.com link"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          className="font-mono text-[13px] sm:flex-1"
+          disabled={disabled}
+        />
+      )}
       <Button type="submit" variant="secondary" loading={busy} disabled={disabled || !value.trim()}>
         {!busy && <Plus className="size-4" />}
-        Watch
+        {choices ? "Watch and scan" : "Watch"}
       </Button>
     </form>
   );

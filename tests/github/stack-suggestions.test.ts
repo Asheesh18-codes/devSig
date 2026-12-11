@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { suggestGitHubStack } from "@/lib/github/stack-suggestions";
+import { loadPublicGitHubRepositories, suggestGitHubStack } from "@/lib/github/stack-suggestions";
 
 const identities = [{ provider: "github", identity_data: { user_name: "demo-user" } }];
 const repository = {
@@ -28,6 +28,16 @@ test("skips lookup without a valid GitHub identity", async (t) => {
   assert.deepEqual(await suggestGitHubStack([{ provider: "email", identity_data: { user_name: "demo-user" } }]), []);
   assert.deepEqual(await suggestGitHubStack([{ provider: "github", identity_data: { user_name: "../demo-user" } }]), []);
   assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("the repository picker can list public forks but never receives private repo names", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json([
+    { ...repository, full_name: "demo-user/project" },
+    { ...repository, full_name: "demo-user/fork", fork: true },
+    { ...repository, full_name: "demo-user/private-project", private: true },
+  ]));
+  const repos = await loadPublicGitHubRepositories(identities);
+  assert.deepEqual(repos.map((repo) => repo.full_name), ["demo-user/project", "demo-user/fork"]);
 });
 
 test("returns an empty stack for sparse data, rate limits and failed requests", async (t) => {

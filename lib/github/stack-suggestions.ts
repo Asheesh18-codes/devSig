@@ -4,6 +4,7 @@ import { userAgent } from "@/lib/sources/http";
 import { STACK } from "@/lib/topics/catalog";
 
 const repositoriesSchema = z.array(z.object({
+  full_name: z.string().optional(),
   private: z.boolean(),
   fork: z.boolean(),
   archived: z.boolean(),
@@ -22,7 +23,7 @@ function inferStack(repositories: z.infer<typeof repositoriesSchema>): string[] 
   const scores = new Map<string, number>();
   let matchingRepos = 0;
   for (const repo of repositories) {
-    if (repo.private || repo.fork || repo.archived) continue;
+    if (repo.fork || repo.archived) continue;
     const language = repo.language && languageSlugs.get(normalize(repo.language));
     const matches = new Set((repo.topics ?? []).map((topic) => topicSlugs.get(normalize(topic))));
     matches.delete(undefined);
@@ -39,7 +40,7 @@ function inferStack(repositories: z.infer<typeof repositoriesSchema>): string[] 
 }
 
 /** Identify the account from its GitHub identity, never from editable profile fields. */
-export async function suggestGitHubStack(identities: Pick<UserIdentity, "provider" | "identity_data">[] = []): Promise<string[]> {
+export async function loadPublicGitHubRepositories(identities: Pick<UserIdentity, "provider" | "identity_data">[] = []) {
   const identity = identities.find(({ provider }) => provider === "github")?.identity_data;
   const login = identity?.user_name ?? identity?.preferred_username;
   if (typeof login !== "string" || !/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i.test(login)) return [];
@@ -53,8 +54,12 @@ export async function suggestGitHubStack(identities: Pick<UserIdentity, "provide
     });
     if (!response.ok) return [];
     const repositories = repositoriesSchema.safeParse(await response.json());
-    return repositories.success ? inferStack(repositories.data) : [];
+    return repositories.success ? repositories.data.filter((repo) => !repo.private) : [];
   } catch {
     return [];
   }
+}
+
+export async function suggestGitHubStack(identities?: Parameters<typeof loadPublicGitHubRepositories>[0]): Promise<string[]> {
+  return inferStack(await loadPublicGitHubRepositories(identities));
 }

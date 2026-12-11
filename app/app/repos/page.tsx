@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import { ReposView } from "@/components/app/repos";
 import { createClient } from "@/lib/server";
 import { githubAppConfigured } from "@/lib/github/app";
+import { loadPublicGitHubRepositories } from "@/lib/github/stack-suggestions";
 import { MAX_WATCHED_REPOS } from "@/lib/guard/repos";
 import { REPO_LIST_COLUMNS, type GuardAccount, type RepoSummary } from "@/lib/guard/view";
 
 export const metadata: Metadata = { title: "Repos" };
 
-export default async function ReposPage({ searchParams }: { searchParams: Promise<{ github?: string }> }) {
-  const { github } = await searchParams;
+export default async function ReposPage({ searchParams }: { searchParams: Promise<{ github?: string; pick?: string }> }) {
+  const { github, pick } = await searchParams;
 
   // Row level security scopes both queries to the signed-in user's own rows.
   const supabase = await createClient();
@@ -31,5 +32,12 @@ export default async function ReposPage({ searchParams }: { searchParams: Promis
     limit: MAX_WATCHED_REPOS,
   };
 
-  return <ReposView repos={(repos ?? []) as unknown as RepoSummary[]} account={account} outcome={github} />;
+  let githubRepos: string[] | undefined;
+  if (pick === "github") {
+    const { data: { user } } = await supabase.auth.getUser();
+    const publicRepos = await loadPublicGitHubRepositories(user?.identities);
+    githubRepos = publicRepos.flatMap((repo) => repo.full_name && !repo.archived ? [repo.full_name] : []);
+  }
+
+  return <ReposView repos={(repos ?? []) as unknown as RepoSummary[]} account={account} outcome={github} githubRepos={githubRepos} />;
 }

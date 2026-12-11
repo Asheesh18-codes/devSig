@@ -103,6 +103,7 @@ export function ReposView({
   basePath = "/app",
   outcome,
   connectHref = "/api/github/connect",
+  githubRepos,
   now = new Date(),
 }: {
   repos: RepoSummary[];
@@ -112,6 +113,7 @@ export function ReposView({
   outcome?: string;
   /** Where "Connect GitHub" goes. Null in the demo, where there is nothing to connect to. */
   connectHref?: string | null;
+  githubRepos?: string[];
   now?: Date;
 }) {
   const connect = (query: string) => (connectHref ? `${connectHref}?${query}` : "#");
@@ -129,7 +131,7 @@ export function ReposView({
       <h1 className="mt-2 text-[28px] font-semibold leading-tight tracking-[-0.025em] sm:text-[34px]">Repos</h1>
       <p className="mt-2 max-w-2xl text-[15px] text-muted">
         devSig reads the dependency manifests of the repositories you pick and tells you when something in them is
-        vulnerable, hijacked, deprecated or past end of life, with the command that fixes it. It never reads your
+        vulnerable, hijacked, deprecated, or nearing or past end of life, with the command that fixes it. It never reads your
         source code.
       </p>
 
@@ -138,6 +140,19 @@ export function ReposView({
           <CardHeader title="Watch a public repository" description="Yours, or an open-source project you depend on." />
           <div className="p-5">
             <AddRepoForm disabled={atLimit} />
+            {basePath === "/app" && (
+              <div className="mt-4 space-y-2">
+                {githubRepos === undefined ? (
+                  <Link className="text-sm text-accent underline" href="/app/repos?pick=github" prefetch={false}>
+                    Choose from my GitHub repositories
+                  </Link>
+                ) : githubRepos.length > 0 ? (
+                  <AddRepoForm key="github-picker" choices={githubRepos} />
+                ) : (
+                  <p className="text-sm text-muted">No public repositories available from your GitHub sign-in. You can enter a public repository above.</p>
+                )}
+              </div>
+            )}
             <p className="mt-3 font-mono text-[12px] text-subtle">
               watching {watched.length} of {account.limit}
             </p>
